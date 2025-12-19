@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>VOID MACHINE: FLAT EDITION</title>
+    <style>
+        :root {
+            --neon-green: #3dfc89; --blood-red: #ff0000; --amber: #ffbf00;
+        }
+        body, html {
+            margin: 0; padding: 0; background: #000; color: var(--neon-green);
+            font-family: 'Courier New', monospace; height: 100vh; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* --- STABILNY INTERFEJS (BEZ 3D) --- */
+        #machine-ui { 
+            width: 500px; background: #1a1a1a; border: 10px solid #222; 
+            padding: 20px; border-style: ridge; position: relative;
+            box-shadow: 0 0 50px rgba(61, 252, 137, 0.1);
+        }
+
+        .screen { background: #010301; border: 5px inset #111; padding: 15px; position: relative; overflow: hidden; min-height: 380px; }
+        
+        /* Stan Opętania */
+        .possessed { background: #400 !important; animation: tremor 0.1s infinite; }
+        @keyframes tremor { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } }
+
+        .slots-container { display: flex; justify-content: center; gap: 15px; margin: 15px 0; height: 80px; }
+        .slot-window { width: 75px; height: 80px; background: #000; border: 2px solid #333; overflow: hidden; position: relative; }
+        .reel { position: absolute; width: 100%; text-align: center; }
+        .symbol { height: 80px; line-height: 80px; font-size: 2.5rem; }
+        .blur { filter: blur(5px); }
+
+        #demon-hud { display: flex; justify-content: center; gap: 10px; min-height: 35px; margin-bottom: 5px; }
+        .demon-tag { position: relative; color: var(--blood-red); border: 1px solid #444; padding: 2px 5px; font-size: 0.8rem; cursor: help; }
+        
+        #game-msg { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); font-weight: bold; text-align: center; z-index: 100; display: none; font-size: 1.3rem; text-shadow: 0 0 10px black; }
+
+        /* SCENY */
+        .scene { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: none; justify-content: center; align-items: center; z-index: 10; }
+        .scene.active { display: flex; }
+        
+        /* GAME OVER */
+        #death-scene { background: #000; z-index: 9999; flex-direction: column; }
+        #death-text { color: var(--blood-red); font-size: 4rem; text-shadow: 0 0 20px red; margin-bottom: 20px; }
+
+        button { 
+            background: #111; color: var(--neon-green); border: 2px outset #444; 
+            padding: 10px; cursor: pointer; font-family: inherit; width: 100%; 
+            margin-bottom: 5px; font-weight: bold;
+        }
+        button:hover:not(:disabled) { background: #222; border-color: white; }
+        button:active:not(:disabled) { border-style: inset; }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+        
+        #shop-content { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        h3 { font-size: 0.8rem; margin: 5px 0; color: white; grid-column: span 2; border-bottom: 1px solid #333; }
+    </style>
+</head>
+<body>
+
+<div id="death-scene" class="scene">
+    <div id="death-text">GAME OVER</div>
+    <div id="death-stats" style="color: white; margin-bottom: 20px;"></div>
+    <button onclick="restartGame()" style="width: 250px; font-size: 1.2rem; border-color: red; color: red;">ODRODZENIE</button>
+</div>
+
+<div id="game-scene" class="scene active">
+    <div id="machine-ui">
+        <div id="demon-hud"></div>
+        <div class="screen" id="main-screen">
+            <div id="game-msg"></div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.8rem;">
+                <span>LVL: <span id="lvl-val">1</span></span>
+                <span style="color: var(--amber)">CEL: $<span id="debt-val">500</span></span>
+            </div>
+            <div style="font-size: 2.2rem; margin: 10px 0; text-align: center;">$<span id="bal-val">100</span></div>
+
+            <div class="slots-container">
+                <div class="slot-window"><div class="reel" id="r1">🌑</div></div>
+                <div class="slot-window"><div class="reel" id="r2">🌑</div></div>
+                <div class="slot-window"><div class="reel" id="r3">🌑</div></div>
+            </div>
+
+            <div style="text-align: center; margin-bottom: 10px;">
+                STAWKA: $<span id="bet-display">10</span> 
+                <button onclick="changeBet(-10)" style="width: 35px; padding: 2px; display:inline-block;">-</button>
+                <button onclick="changeBet(10)" style="width: 35px; padding: 2px; display:inline-block;">+</button>
+            </div>
+
+            <button id="spin-btn" style="font-size: 1.5rem; border-color: var(--blood-red);" onclick="handleSpin()">POCIĄGNIJ</button>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <button id="loan-btn" onclick="takeLoan()">POŻYCZKA (<span id="loans-left">3</span>)</button>
+                <button onclick="transitionTo('shop-scene')">SKLEP</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="shop-scene" class="scene">
+    <div style="background: #0a0a0a; padding: 25px; border: 4px solid #333; width: 420px; text-align: center;">
+        <h2 style="color: white; margin: 0;">CZARNY RYNEK</h2>
+        <div style="color: var(--amber); margin-bottom: 15px;">DUSZE: $<span id="shop-bal">0</span></div>
+        <div id="shop-content">
+            <h3 id="exorcism-title" style="display:none; color: red;">!!! ALARM: OPĘTANIE !!!</h3>
+            <div id="exorcism-item" style="grid-column: span 2;"></div>
+            <h3>PARY (LVL 2+)</h3>
+            <button id="buy-egg-btn" onclick="buyEgg()">🥚 LOSUJ JAJKO ($500)</button>
+            <h3>MODY</h3>
+            <button onclick="buyUpgrade('magnet', 200)" id="up-magnet">🧲 MAGNES ($200)</button>
+            <button onclick="buyUpgrade('vip', 300)" id="up-vip">💳 VIP x15 ($300)</button>
+            <button onclick="buyUpgrade('coin', 150)" id="up-coin">🪙 MONETA ($150)</button>
+        </div>
+        <button onclick="transitionTo('game-scene')" style="margin-top: 20px; border-color: var(--neon-green);">POWRÓT</button>
+    </div>
+</div>
+
+<script>
+    const SYMBOLS = ['🌑', '🩸', '👁️', '💀', '🔥', '💎', '7️⃣', '🔔', '🍒'];
+    const DEMON_INFO = {
+        'Azel': 'Bonusowy spin po porażce.',
+        'Kamura': '+50$ za każdą przegraną.',
+        'Iko': 'Często kłamie o Jackpocie.',
+        'Kasey': 'Zmienia stawkę losowo.',
+        'Mowey': 'Tylko obserwuje.'
+    };
+
+    let state = JSON.parse(localStorage.getItem('void_flat_save')) || {
+        bal: 100, debt: 500, lvl: 1, bet: 10, 
+        activeDemons: [], loansTaken: 0, 
+        upgrades: { magnet: false, vip: false, coin: false }
+    };
+
+    let isSpinning = false;
+    let audioCtx = null;
+    let possessionTimer = null;
+    let isPossessed = false;
+
+    function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    function playSfx(f, t='sine', d=0.1, v=0.1) {
+        if(!audioCtx) return;
+        const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+        o.type=t; o.frequency.value=f; g.gain.value=v;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime+d);
+    }
+
+    function save() { localStorage.setItem('void_flat_save', JSON.stringify(state)); }
+
+    function restartGame() {
+        localStorage.removeItem('void_flat_save');
+        location.reload();
+    }
+
+    function checkGameOver() {
+        if (state.bal < state.bet && state.loansTaken >= 3 && !isSpinning) {
+            document.getElementById('death-stats').innerText = "OSIĄGNIĘTY POZIOM: " + state.lvl;
+            transitionTo('death-scene');
+        }
+    }
+
+    function showMsg(txt, color = "white", dur = 2000) {
+        const el = document.getElementById('game-msg');
+        el.innerText = txt; el.style.color = color; el.style.display = "block";
+        if(dur > 0) setTimeout(() => el.style.display = "none", dur);
+    }
+
+    function updateUI() {
+        document.getElementById('bal-val').innerText = Math.floor(state.bal);
+        document.getElementById('debt-val').innerText = state.debt;
+        document.getElementById('lvl-val').innerText = state.lvl;
+        document.getElementById('bet-display').innerText = state.bet;
+        document.getElementById('loans-left').innerText = (3 - state.loansTaken);
+        document.getElementById('shop-bal').innerText = Math.floor(state.bal);
+
+        document.getElementById('spin-btn').disabled = (isSpinning || state.bal < state.bet || isPossessed);
+        document.getElementById('loan-btn').disabled = (state.loansTaken >= 3 || isPossessed);
+
+        document.getElementById('demon-hud').innerHTML = state.activeDemons.map(d => `
+            <div class="demon-tag" title="${DEMON_INFO[d]}">${d}</div>
+        `).join('');
+
+        document.getElementById('buy-egg-btn').disabled = (state.lvl < 2 || state.bal < 500 || state.activeDemons.length >= 3);
+        document.getElementById('up-magnet').disabled = (state.upgrades.magnet || state.bal < 200);
+        document.getElementById('up-vip').disabled = (state.upgrades.vip || state.bal < 300);
+        document.getElementById('up-coin').disabled = (state.upgrades.coin || state.bal < 150);
+
+        if(isPossessed) {
+            document.getElementById('exorcism-title').style.display = "block";
+            document.getElementById('exorcism-item').innerHTML = `<button onclick="buyBible()" style="border-color:red; color:white;">📖 BIBLIA ($50)</button>`;
+        } else {
+            document.getElementById('exorcism-title').style.display = "none";
+            document.getElementById('exorcism-item').innerHTML = "";
+        }
+        
+        checkGameOver();
+    }
+
+    function buyEgg() {
+        if(state.bal >= 500 && state.lvl >= 2 && state.activeDemons.length < 3) {
+            state.bal -= 500;
+            const pool = Object.keys(DEMON_INFO);
+            const rand = pool[Math.floor(Math.random() * pool.length)];
+            if(!state.activeDemons.includes(rand)) state.activeDemons.push(rand);
+            showMsg("DEMON: " + rand, "red");
+            save(); updateUI();
+        }
+    }
+
+    function buyUpgrade(type, price) {
+        if(state.bal >= price && !state.upgrades[type]) {
+            state.bal -= price;
+            state.upgrades[type] = true;
+            playSfx(440); save(); updateUI();
+        }
+    }
+
+    function buyBible() {
+        if(state.bal >= 50 && isPossessed) {
+            state.bal -= 50; isPossessed = false;
+            clearInterval(possessionTimer);
+            document.getElementById('main-screen').classList.remove('possessed');
+            showMsg("WYCZYSZCZONO", "white");
+            save(); updateUI();
+        }
+    }
+
+    function takeLoan() {
+        if(state.loansTaken < 3) {
+            state.bal += state.upgrades.coin ? 300 : 200;
+            state.debt += 500; state.loansTaken++;
+            playSfx(150, 'square'); save(); updateUI();
+        }
+    }
+
+    async function handleSpin() {
+        initAudio();
+        if(isSpinning || state.bal < state.bet || isPossessed) return;
+        isSpinning = true;
+
+        if(state.activeDemons.includes('Kasey')) state.bet = [10, 50, 100][Math.floor(Math.random()*3)];
+        state.bal -= state.bet;
+        updateUI();
+
+        const reels = [document.getElementById('r1'), document.getElementById('r2'), document.getElementById('r3')];
+        const results = [];
+        const winChance = state.upgrades.magnet ? 0.35 : 0.22;
+        const isWin = Math.random() < winChance;
+        const winSym = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+
+        for(let i=0; i<3; i++) {
+            reels[i].classList.add('blur');
+            let pos = 0;
+            const t = setInterval(() => { 
+                pos -= 50; reels[i].style.transform = `translateY(${pos%80}px)`; 
+            }, 50);
+            await new Promise(r => setTimeout(r, 600 + i*400));
+            clearInterval(t);
+            reels[i].classList.remove('blur');
+            const res = isWin ? winSym : SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+            results.push(res);
+            reels[i].innerHTML = `<div class="symbol">${res}</div>`;
+            reels[i].style.transform = "translateY(0px)";
+            playSfx(60, 'square');
+        }
+
+        if(results[0] === results[1] && results[1] === results[2]) {
+            if(state.activeDemons.includes('Iko') && Math.random() < 0.5) {
+                showMsg("FAŁSZYWY JACKPOT");
+            } else {
+                state.bal += state.bet * (state.upgrades.vip ? 15 : 10);
+                showMsg("WYGRANA!", "gold");
+                playSfx(500, 'sine', 0.5);
+            }
+        } else {
+            if(state.activeDemons.includes('Kamura')) state.bal += 50;
+            if(state.activeDemons.includes('Azel')) {
+                setTimeout(() => { isSpinning = false; handleSpin(); }, 1000);
+                return;
+            }
+        }
+
+        isSpinning = false;
+        if(Math.random() < 0.06) startPossession();
+        if(state.bal >= state.debt) levelUp();
+        updateUI(); save();
+    }
+
+    function startPossession() {
+        isPossessed = true;
+        let t = 30;
+        document.getElementById('main-screen').classList.add('possessed');
+        possessionTimer = setInterval(() => {
+            t--;
+            showMsg("OPĘTANIE: " + t + "s", "red", 0);
+            if(t <= 0) {
+                document.getElementById('death-stats').innerText = "ZGINĄŁEŚ PRZEZ OPĘTANIE";
+                transitionTo('death-scene');
+            }
+        }, 1000);
+    }
+
+    function levelUp() {
+        state.lvl++; state.bal = 100; state.debt *= 2; 
+        state.activeDemons = []; state.loansTaken = 0;
+        showMsg("AWANS: LVL " + state.lvl, "white");
+        save();
+    }
+
+    function transitionTo(s) {
+        document.querySelectorAll('.scene').forEach(x => x.classList.remove('active'));
+        document.getElementById(s).classList.add('active');
+        updateUI();
+    }
+
+    function changeBet(v) { if(!isSpinning) { state.bet = Math.max(10, state.bet + v); updateUI(); } }
+
+    updateUI();
+</script>
+</body>
+</html>
